@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aoi Boolean Calculator</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#131b2e;--panel2:#19243b;--line:#293753;--text:#edf3ff;--muted:#9eacc6;--accent:#78a9ff;--good:#72d6a0;--bad:#ff8585}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#172746 0,#0b1020 55%);color:var(--text);font:15px/1.55 system-ui,Segoe UI,sans-serif;min-height:100vh}
+main{width:min(1050px,94vw);margin:42px auto 70px}.top{margin-bottom:24px}.eyebrow{color:var(--accent);font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:12px}h1{font-size:clamp(30px,5vw,46px);line-height:1.1;margin:8px 0}p{color:var(--muted);margin:8px 0}
+.panel{background:rgba(19,27,46,.94);border:1px solid var(--line);border-radius:16px;padding:22px;margin:16px 0;box-shadow:0 14px 40px #0002}
+label{display:block;font-weight:650;margin-bottom:9px}textarea{width:100%;min-height:112px;resize:vertical;background:#0b1324;border:1px solid #354563;border-radius:10px;color:var(--text);padding:14px;font:17px/1.6 ui-monospace,Consolas,monospace;outline:none}textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px #78a9ff22}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:13px}button{border:0;border-radius:9px;padding:11px 17px;font-weight:750;cursor:pointer;background:var(--accent);color:#071226}button.secondary{background:#263653;color:var(--text);border:1px solid #3a4c6b}button:hover{filter:brightness(1.08)}.hint{font-size:13px;margin-top:12px}
+.error{color:var(--bad);white-space:pre-wrap}.result{display:none}.summary{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 16px}.pill{background:#202e48;border:1px solid #354563;border-radius:999px;padding:5px 10px;color:#cbd8f0;font-size:12px}
+.expression{font:18px/1.6 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;background:#0b1324;border-radius:9px;padding:13px;margin:8px 0}
+.step{border:1px solid var(--line);border-radius:12px;padding:15px;margin:12px 0;background:#111a2c}.stephead{display:flex;justify-content:space-between;gap:12px;align-items:center}.stepnum{color:var(--accent);font-weight:800}.law{font-size:12px;color:var(--good);font-weight:750;text-transform:uppercase;letter-spacing:.06em}.explain{color:var(--muted);margin-top:7px}.final{border-color:#3e8068;background:#10251f}.final .expression{color:#b8f4d2}.footer{font-size:12px;color:#8090ad;margin-top:22px}
+kbd{background:#263653;border:1px solid #3a4c6b;border-radius:4px;padding:1px 5px;color:#dce7ff}
+@media(max-width:600px){main{margin-top:25px}.panel{padding:15px}.stephead{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<main>
+<header class="top"><div class="eyebrow">AOI · Logic tools</div><h1>Boolean Calculator</h1><p>Simplify Boolean expressions and follow every algebraic transformation.</p></header>
+<section class="panel">
+<label for="expression">Enter a Boolean expression</label>
+<textarea id="expression" spellcheck="false" placeholder="Example: P'VST + PV'ST + PVS'T + PVST' + PVST"></textarea>
+<div class="row"><button id="solve">Simplify expression</button><button class="secondary" id="example">Load example</button><button class="secondary" id="clear">Clear</button></div>
+<p class="hint">Variables: <b>A–Z</b> · NOT: <kbd>A'</kbd> or <kbd>!A</kbd> · AND: adjacency or <kbd>*</kbd> · OR: <kbd>+</kbd> · Parentheses supported.</p>
+<p class="hint">Example: <kbd>(A+B')C</kbd> means (A OR NOT B) AND C.</p>
+<div id="error" class="error" role="alert"></div>
+</section>
+<section id="result" class="panel result" aria-live="polite">
+<h2>Solution</h2><div id="summary" class="summary"></div>
+<div><b>Simplified expression</b><div id="answer" class="expression"></div></div>
+<h3>Step-by-step work</h3><div id="steps"></div>
+<p class="footer" id="verification"></p>
+</section>
+</main>
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const example="P'VST + PV'ST + PVS'T + PVST' + PVST + PV'S'T + PV'ST' + PVS'T'";
+const V=(name)=>({t:'v',n:name}), N=(a)=>({t:'n',a}), O=(a)=>({t:'o',a}), A=(a)=>({t:'a',a});
+const key=x=>{if(x.t==='v')return x.n;if(x.t==='n')return "!("+key(x.a)+")";return x.t+"("+x.a.map(key).join(",")+")"};
+const isNotPair=(x,y)=>x.t==='n'&&key(x.a)===key(y)||y.t==='n'&&key(y.a)===key(x);
+function tokenize(s){
+ const out=[];let i=0;
+ while(i<s.length){const c=s[i];if(/\s/.test(c)){i++;continue}
+ if(/[A-Za-z]/.test(c)){out.push({t:'v',v:c.toUpperCase()});i++;while(s[i]==="'"){out.push({t:'!'});i++}continue}
+ if(c==="'" ){throw Error("Apostrophe must come immediately after a variable or closing parenthesis.");}
+ if(c==='!'||c==='~'){out.push({t:'!'});i++;continue}
+ if(c==='+'||c==='|' ){out.push({t:'+'});i++;continue}
+ if(c==='*'||c==='·'||c==='&'||c==='·'){out.push({t:'*'});i++;continue}
+ if(c==='('||c===')'){out.push({t:c});i++;continue}
+ throw Error("Unexpected character: "+c);
+ }return out;
+}
+function parse(s){
+ const ts=tokenize(s);let p=0;
+ const peek=()=>ts[p], take=()=>ts[p++];
+ function primary(){let x;if(peek()&&peek().t==='!'){take();x=N(primary());}
+ else if(peek()&&peek().t==='v'){x=V(take().v);}
+ else if(peek()&&peek().t==='('){take();x=or();if(!peek()||take().t!==')')throw Error("Missing closing parenthesis.");}
+ else throw Error("Expected a variable or parenthesized expression near token "+(p+1)+".");
+ while(peek()&&peek().t==='!'){take();x=N(x);}return x;}
+ function and(){let xs=[primary()];while(peek()&&(peek().t==='*'||peek().t==='v'||peek().t==='('||peek().t==='!')){if(peek().t==='*')take();xs.push(primary());}return xs.length===1?xs[0]:A(xs);}
+ function or(){let xs=[and()];while(peek()&&peek().t==='+'){take();xs.push(and());}return xs.length===1?xs[0]:O(xs);}
+ if(!ts.length)throw Error("Enter an expression first.");const tree=or();if(p!==ts.length)throw Error("Unexpected token near the end of the expression.");return tree;
+}
+function sortNodes(xs){return xs.slice().sort((x,y)=>key(x).localeCompare(key(y)));}
+function simplifyNode(x){
+ if(x.t==='v')return x;
+ if(x.t==='n'){let a=simplifyNode(x.a);if(a.t==='n')return a.a;return N(a);}
+ let xs=x.a.map(simplifyNode);
+ xs=xs.flatMap(q=>q.t===x.t?q.a:[q]);const identity=x.t==='a'?'1':'0',annih=x.t==='a'?'0':'1';
+ if(xs.some(q=>q.t==='c'&&q.v===annih))return {t:'c',v:annih};
+ xs=xs.filter(q=>!(q.t==='c'&&q.v===identity));
+ const uniq=new Map();xs.forEach(q=>uniq.set(key(q),q));xs=[...uniq.values()];
+ if(xs.some(q=>xs.some(r=>q!==r&&isNotPair(q,r))))return {t:'c',v:annih};
+ // Absorption: X + XY = X; X(X+Y)=X.
+ for(const q of xs){for(const r of xs){if(q===r)continue;if(r.t===(x.t==='o'?'a':'o')&&r.a.some(z=>key(z)===key(q))){xs=xs.filter(z=>z!==r);}}}
+ if(!xs.length)return {t:'c',v:identity};if(xs.length===1)return xs[0];
+ return x.t==='a'?A(sortNodes(xs)):O(sortNodes(xs));
+}
+function fmt(x,parent=0){
+ if(x.t==='v')return x.n;if(x.t==='c')return x.v;
+ if(x.t==='n'){if(x.a.t==='v')return x.a.n+"'";return "("+fmt(x.a)+")'";}
+ const prec=x.t==='o'?1:2,sep=x.t==='o'?' + ':'';
+ let s=x.a.map(q=>fmt(q,prec)).join(sep||'');if(x.t==='a')s=x.a.map(q=>q.t==='o'?'('+fmt(q)+')':fmt(q,prec)).join('');
+ return prec<parent?'('+s+')':s;
+}
+function makeSteps(root){
+ let cur=simplifyNode(root),steps=[{x:cur,law:'Normalize',why:'Apply operator precedence, make implicit AND operations explicit internally, and arrange equivalent terms consistently.'}];
+ // transformations applied one at a time, with a named Boolean law.
+ for(let pass=0;pass<80;pass++){
+  const next=oneRewrite(cur);if(!next||key(next.x)===key(cur))break;
+  cur=simplifyNode(next.x);steps.push({x:cur,law:next.law,why:next.why});
+ }
+ return steps;
+}
+function oneRewrite(root){
+ // Apply factoring to an OR of AND terms, then the dual form. Return one valid rewrite.
+ function walk(x){
+  if(x.t==='v'||x.t==='c')return null;
+  const children=x.t==='n'?[x.a]:x.a;
+  for(let i=0;i<children.length;i++){const r=walk(children[i]);if(r){const copy=children.slice();copy[i]=r.x;return {x:x.t==='n'?N(copy[0]):(x.t==='a'?A(copy):O(copy)),law:r.law,why:r.why};}}
+  if(x.t==='o'){
+   // Factor common literals: AB + AC = A(B+C).
+   for(let i=0;i<x.a.length;i++)for(let j=i+1;j<x.a.length;j++){
+    const l=x.a[i].t==='a'?x.a[i].a:[x.a[i]],r=x.a[j].t==='a'?x.a[j].a:[x.a[j]];
+    const common=l.filter(q=>r.some(z=>key(z)===key(q)));if(common.length){
+     const rest1=l.filter(q=>!common.some(z=>key(z)===key(q))),rest2=r.filter(q=>!common.some(z=>key(z)===key(q)));
+     const term=common.length===1?common[0]:A(common);
+     const left=rest1.length===0?{t:'c',v:'1'}:rest1.length===1?rest1[0]:A(rest1);
+     const right=rest2.length===0?{t:'c',v:'1'}:rest2.length===1?rest2[0]:A(rest2);
+     const merged=A([term,O([left,right])]);const arr=x.a.filter((_,k)=>k!==i&&k!==j);arr.push(merged);
+     return {x:O(arr),law:'Distributive law (factoring)',why:'Factor the common term: XY + XZ = X(Y + Z).'};
+    }
+   }
+   // Consensus: XY + X'Z + YZ = XY + X'Z.
+   for(let i=0;i<x.a.length;i++)for(let j=i+1;j<x.a.length;j++){
+    const p=x.a[i].t==='a'?x.a[i].a:[x.a[i]],q=x.a[j].t==='a'?x.a[j].a:[x.a[j]];
+    for(const lit of p){const neg=q.find(z=>isNotPair(lit,z));if(!neg)continue;
+     const remP=p.filter(z=>key(z)!==key(lit)),remQ=q.filter(z=>key(z)!==key(neg));
+     const consensus=remP.concat(remQ);const extra=x.a.find((term,k)=>k!==i&&k!==j&&consensus.every(z=>(term.t==='a'?term.a:[term]).some(t=>key(t)===key(z))));
+     if(extra){return {x:O(x.a.filter((_,k)=>k!==x.a.indexOf(extra))),law:'Consensus theorem',why:'Remove the redundant consensus term XY + X′Z + YZ = XY + X′Z.'};}
+    }
+   }
+  }
+  return null;
+ }
+ return walk(root);
+}
+function evaluate(x,env){if(x.t==='v')return !!env[x.n];if(x.t==='c')return x.v==='1';if(x.t==='n')return !evaluate(x.a,env);if(x.t==='a')return x.a.every(q=>evaluate(q,env));return x.a.some(q=>evaluate(q,env));}
+function variables(x,set=new Set()){if(x.t==='v')set.add(x.n);else if(x.t==='n')variables(x.a,set);else if(x.a)x.a.forEach(q=>variables(q,set));return [...set].sort();}
+function verify(a,b){
+ const vars=[...new Set(variables(a).concat(variables(b)))].sort();if(vars.length>20)return {ok:null,count:vars.length};
+ for(let mask=0;mask<(1<<vars.length);mask++){const env={};vars.forEach((v,i)=>env[v]=!!(mask&(1<<i)));if(evaluate(a,env)!==evaluate(b,env))return {ok:false,count:vars.length};}
+ return {ok:true,count:vars.length};
+}
+function run(){
+ $('error').textContent='';$('result').style.display='none';
+ try{
+  const source=parse($('expression').value);const steps=makeSteps(source);const final=steps[steps.length-1].x;const check=verify(source,final);
+  $('answer').textContent=fmt(final);
+  $('summary').innerHTML='';
+  [['Variables',variables(source).length],['Steps',steps.length],['Method','Algebraic rules']].forEach(([a,b])=>{const e=document.createElement('span');e.className='pill';e.textContent=a+': '+b;$('summary').appendChild(e);});
+  const list=$('steps');list.replaceChildren();
+  steps.forEach((s,i)=>{const box=document.createElement('article');box.className='step'+(i===steps.length-1?' final':'');
+   const head=document.createElement('div');head.className='stephead';const n=document.createElement('span');n.className='stepnum';n.textContent='Step '+(i+1);const law=document.createElement('span');law.className='law';law.textContent=s.law;head.append(n,law);
+   const expr=document.createElement('div');expr.className='expression';expr.textContent=fmt(s.x);const why=document.createElement('div');why.className='explain';why.textContent=s.why;box.append(head,expr,why);list.appendChild(box);
+  });
+  $('verification').textContent=check.ok===true?'Verification passed: original and simplified expressions match for all '+(1<<check.count)+' possible input combinations.':check.ok===false?'Verification failed: the expressions are not equivalent.':'Exact exhaustive verification skipped because there are more than 20 distinct variables.';
+  $('result').style.display='block';
+ }catch(e){$('error').textContent=e.message||String(e);}
+}
+$('solve').addEventListener('click',run);$('example').addEventListener('click',()=>{$('expression').value=example;run();});$('clear').addEventListener('click',()=>{$('expression').value='';$('error').textContent='';$('result').style.display='none';});
+$('expression').value=example;
+})();
+</script>
+</body></html>
