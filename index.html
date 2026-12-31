@@ -48,7 +48,7 @@ function tokenize(s){
  const out=[];let i=0;
  while(i<s.length){const c=s[i];if(/\s/.test(c)){i++;continue}
  if(/[A-Za-z]/.test(c)){out.push({t:'v',v:c.toUpperCase()});i++;while(s[i]==="'"){out.push({t:'!'});i++}continue}
- if(c==="'" ){throw Error("Apostrophe must come immediately after a variable or closing parenthesis.");}
+ if(c==="'" ){if(out.length&&out[out.length-1].t===")"){out.push({t:"!"});i++;continue;}throw Error("Apostrophe must follow a variable or closing parenthesis.");}
  if(c==='!'||c==='~'){out.push({t:'!'});i++;continue}
  if(c==='+'||c==='|' ){out.push({t:'+'});i++;continue}
  if(c==='*'||c==='·'||c==='&'||c==='·'){out.push({t:'*'});i++;continue}
