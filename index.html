@@ -139,19 +139,66 @@ function verify(a,b){
  for(let mask=0;mask<(1<<vars.length);mask++){const env={};vars.forEach((v,i)=>env[v]=!!(mask&(1<<i)));if(evaluate(a,env)!==evaluate(b,env))return {ok:false,count:vars.length};}
  return {ok:true,count:vars.length};
 }
+
+function exactSOP(minterms, vars){
+ const n=vars.length;if(!minterms.length)return {t:'c',v:'0'};
+ if(minterms.length===1<<n)return {t:'c',v:'1'};
+ let current=minterms.map(m=>({p:m.toString(2).padStart(n,'0'),covered:[m]}));
+ const primes=new Map();
+ while(current.length){
+  const used=new Set(),next=new Map();
+  for(let i=0;i<current.length;i++)for(let j=i+1;j<current.length;j++){
+   const a=current[i],b=current[j];let diff=-1,ok=true;
+   for(let k=0;k<n;k++){if(a.p[k]!==b.p[k]){if(diff!==-1||a.p[k]==='-'||b.p[k]==='-'){ok=false;break;}diff=k;}}
+   if(ok&&diff!==-1){used.add(i);used.add(j);const p=a.p.slice(0,diff)+'-'+a.p.slice(diff+1);const old=next.get(p);next.set(p,{p,covered:[...new Set([...(old?.covered||[]),...a.covered,...b.covered])]});}
+  }
+  current.forEach((q,i)=>{if(!used.has(i))primes.set(q.p,q);});
+  current=[...next.values()];
+ }
+ const ps=[...primes.values()].map(q=>({...q,covered:q.covered.filter(m=>minterms.includes(m)),lits:q.p.replace(/-/g,'').length})).filter(q=>q.covered.length);
+ const byM=new Map(minterms.map(m=>[m,ps.map((p,i)=>p.covered.includes(m)?i:-1).filter(i=>i>=0)]));
+ let best=null,bestScore=Infinity;
+ function search(chosen,covered){
+  if(covered.size===minterms.length){const score=chosen.length*100+chosen.reduce((s,i)=>s+ps[i].lits,0);if(score<bestScore){bestScore=score;best=chosen.slice();}return;}
+  if(chosen.length*100>=bestScore)return;
+  let target=null,candidates=null;
+  for(const m of minterms){if(covered.has(m))continue;const opts=byM.get(m).filter(i=>!chosen.includes(i));if(!candidates||opts.length<candidates.length){target=m;candidates=opts;}if(!opts.length)return;if(opts.length===1)break;}
+  for(const i of candidates){const next=new Set(covered);ps[i].covered.forEach(m=>next.add(m));search([...chosen,i],next);}
+ }
+ search([],new Set());
+ const chosen=(best||[]).map(i=>ps[i].p);
+ const terms=chosen.map(p=>{const lits=[];for(let i=0;i<n;i++)if(p[i]!=='-')lits.push(p[i]==='1'?V(vars[i]):N(V(vars[i])));return lits.length===0?{t:'c',v:'1'}:lits.length===1?lits[0]:A(lits);});
+ return terms.length===1?terms[0]:O(terms);
+}
+function exactMinimum(tree){
+ const vars=variables(tree);if(vars.length>8)return null;
+ const ones=[],zeros=[],total=1<<vars.length;
+ for(let mask=0;mask<total;mask++){const env={};vars.forEach((v,i)=>env[v]=!!(mask&(1<<i)));(evaluate(tree,env)?ones:zeros).push(mask);}
+ const sop=exactSOP(ones,vars);
+ const invSop=exactSOP(zeros,vars);
+ function sopToPOS(x){
+  if(x.t==='c')return {t:'c',v:x.v==='1'?'0':'1'};
+  const terms=x.t==='o'?x.a:[x];
+  const clauses=terms.map(term=>{if(term.t==='c')return {t:'c',v:term.v==='1'?'0':'1'};const lits=term.t==='a'?term.a:[term];const sums=lits.map(l=>l.t==='n'?l.a:N(l));return sums.length===1?sums[0]:O(sums);});
+  return clauses.length===1?clauses[0]:A(clauses);
+ }
+ const pos=sopToPOS(invSop);
+ function cost(x){const s=fmt(x);const literals=(s.match(/[A-Z]/g)||[]).length;const terms=x.t==='o'||x.t==='a'?x.a.length:1;return [literals,terms,s.length];}
+ const a=cost(sop),b=cost(pos);return b[0]<a[0]||(b[0]===a[0]&&(b[1]<a[1]||(b[1]===a[1]&&b[2]<a[2])))?pos:sop;
+}
 function run(){
  $('error').textContent='';$('result').style.display='none';
  try{
-  const source=parse($('expression').value);const steps=makeSteps(source);const final=steps[steps.length-1].x;const check=verify(source,final);
+  const source=parse($('expression').value);const steps=makeSteps(source);const exact=exactMinimum(source);if(exact){steps.push({x:exact,law:'Minimum form selected',why:'Compared exact minimum sum-of-products and product-of-sums forms. Selected the form with fewer literals, then fewer terms.'});}const final=exact||steps[steps.length-1].x;const check=verify(source,final);
   $('answer').textContent=fmt(final);
   $('summary').innerHTML='';
-  [['Variables',variables(source).length],['Steps',steps.length],['Method','Algebraic rules']].forEach(([a,b])=>{const e=document.createElement('span');e.className='pill';e.textContent=a+': '+b;$('summary').appendChild(e);});
+  [['Variables',variables(source).length],['Steps',steps.length],['Method',exact?'Exact minimization (up to 8 variables)':'Algebraic simplification (larger expressions)']].forEach(([a,b])=>{const e=document.createElement('span');e.className='pill';e.textContent=a+': '+b;$('summary').appendChild(e);});
   const list=$('steps');list.replaceChildren();
   steps.forEach((s,i)=>{const box=document.createElement('article');box.className='step'+(i===steps.length-1?' final':'');
    const head=document.createElement('div');head.className='stephead';const n=document.createElement('span');n.className='stepnum';n.textContent='Step '+(i+1);const law=document.createElement('span');law.className='law';law.textContent=s.law;head.append(n,law);
    const expr=document.createElement('div');expr.className='expression';expr.textContent=fmt(s.x);const why=document.createElement('div');why.className='explain';why.textContent=s.why;box.append(head,expr,why);list.appendChild(box);
   });
-  $('verification').textContent=check.ok===true?'Verification passed: original and simplified expressions match for all '+(1<<check.count)+' possible input combinations.':check.ok===false?'Verification failed: the expressions are not equivalent.':'Exact exhaustive verification skipped because there are more than 20 distinct variables.';
+  $('verification').textContent=check.ok===true?'Verification passed: original and simplified expressions match for all '+(1<<check.count)+' possible input combinations.'+(exact?' Exact minimum form searched across SOP and POS.':''):check.ok===false?'Verification failed: the expressions are not equivalent.':'Exact exhaustive verification skipped because there are more than 20 distinct variables. For more than 8 variables, the calculator uses algebraic simplification rather than a guaranteed global minimum.';
   $('result').style.display='block';
  }catch(e){$('error').textContent=e.message||String(e);}
 }
