@@ -12,7 +12,7 @@ main{width:min(1050px,94vw);margin:42px auto 70px}.top{margin-bottom:24px}.eyebr
 label{display:block;font-weight:650;margin-bottom:9px}textarea{width:100%;min-height:112px;resize:vertical;background:#0b1324;border:1px solid #354563;border-radius:10px;color:var(--text);padding:14px;font:17px/1.6 ui-monospace,Consolas,monospace;outline:none}textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px #78a9ff22}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:13px}button{border:0;border-radius:9px;padding:11px 17px;font-weight:750;cursor:pointer;background:var(--accent);color:#071226}button.secondary{background:#263653;color:var(--text);border:1px solid #3a4c6b}button:hover{filter:brightness(1.08)}.hint{font-size:13px;margin-top:12px}
 .error{color:var(--bad);white-space:pre-wrap}.result{display:none}.summary{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 16px}.pill{background:#202e48;border:1px solid #354563;border-radius:999px;padding:5px 10px;color:#cbd8f0;font-size:12px}
-.expression{font:18px/1.6 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;background:#0b1324;border-radius:9px;padding:13px;margin:8px 0}
+.expression{font:18px/1.6 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;background:#0b1324;border-radius:9px;padding:13px;margin:8px 0}.answer-card{border:2px solid var(--good);background:linear-gradient(135deg,#10251f,#111a2c);border-radius:14px;padding:18px;margin:14px 0 22px}.answer-card h2{margin:0;color:var(--good);font-size:13px;letter-spacing:.1em;text-transform:uppercase}.answer-card .expression{font-size:clamp(22px,4vw,32px);font-weight:800;color:#c5ffdf;background:#091a16;border:1px solid #326b55;min-height:64px}.copy-answer{margin-top:8px}
 .step{border:1px solid var(--line);border-radius:12px;padding:15px;margin:12px 0;background:#111a2c}.stephead{display:flex;justify-content:space-between;gap:12px;align-items:center}.stepnum{color:var(--accent);font-weight:800}.law{font-size:12px;color:var(--good);font-weight:750;text-transform:uppercase;letter-spacing:.06em}.explain{color:var(--muted);margin-top:7px}.final{border-color:#3e8068;background:#10251f}.final .expression{color:#b8f4d2}.footer{font-size:12px;color:#8090ad;margin-top:22px}
 kbd{background:#263653;border:1px solid #3a4c6b;border-radius:4px;padding:1px 5px;color:#dce7ff}
 @media(max-width:600px){main{margin-top:25px}.panel{padding:15px}.stephead{align-items:flex-start;flex-direction:column}}
@@ -31,7 +31,7 @@ kbd{background:#263653;border:1px solid #3a4c6b;border-radius:4px;padding:1px 5p
 </section>
 <section id="result" class="panel result" aria-live="polite">
 <h2>Solution</h2><div id="summary" class="summary"></div>
-<div><b>Simplified expression</b><div id="answer" class="expression"></div></div>
+<div class="answer-card" aria-live="polite"><h2>Final simplified answer</h2><div id="answer" class="expression">Your simplified answer will appear here.</div><button type="button" class="copy-answer secondary" id="copyAnswer">Copy answer</button></div>
 <h3>Step-by-step work</h3><div id="steps"></div>
 <p class="footer" id="verification"></p>
 </section>
@@ -155,7 +155,7 @@ function run(){
   $('result').style.display='block';
  }catch(e){$('error').textContent=e.message||String(e);}
 }
-$('solve').addEventListener('click',run);$('example').addEventListener('click',()=>{$('expression').value=example;run();});$('clear').addEventListener('click',()=>{$('expression').value='';$('error').textContent='';$('result').style.display='none';});
+$('solve').addEventListener('click',run);$('copyAnswer').addEventListener('click',async()=>{const value=$('answer').textContent;if(!value||value==='Your simplified answer will appear here.')return;try{await navigator.clipboard.writeText(value);$('copyAnswer').textContent='Copied!';setTimeout(()=>$('copyAnswer').textContent='Copy answer',1400);}catch(e){$('copyAnswer').textContent='Copy unavailable';}});$('example').addEventListener('click',()=>{$('expression').value=example;run();});$('clear').addEventListener('click',()=>{$('expression').value='';$('error').textContent='';$('result').style.display='none';});
 $('expression').value=example;
 })();
 </script>
