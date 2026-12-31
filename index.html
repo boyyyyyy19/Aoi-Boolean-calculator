@@ -92,11 +92,21 @@ function fmt(x,parent=0){
 }
 function makeSteps(root){
  let cur=simplifyNode(root),steps=[{x:cur,law:'Normalize',why:'Apply operator precedence, make implicit AND operations explicit internally, and arrange equivalent terms consistently.'}];
- // transformations applied one at a time, with a named Boolean law.
- for(let pass=0;pass<80;pass++){
-  const next=oneRewrite(cur);if(!next||key(next.x)===key(cur))break;
-  cur=simplifyNode(next.x);steps.push({x:cur,law:next.law,why:next.why});
+ // Combine consecutive rewrites that use the same law into one displayed step.
+ let pending=null;
+ const flush=()=>{if(pending){steps.push(pending);pending=null;}};
+ for(let pass=0;pass<240;pass++){
+  const next=oneRewrite(cur);
+  if(!next||key(next.x)===key(cur)){flush();break;}
+  cur=simplifyNode(next.x);
+  if(pending&&pending.law===next.law){
+   pending.x=cur;
+  }else{
+   flush();
+   pending={x:cur,law:next.law,why:next.why};
+  }
  }
+ flush();
  return steps;
 }
 function oneRewrite(root){
